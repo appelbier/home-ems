@@ -140,7 +140,7 @@ home_ems:
         data:
           limit_amps: 0
 
-  # ESPHome firmware (select "EMS mode": Idle / Charge / Discharge, number "EMS power" W =
+  # ESPHome firmware (select "EMS mode": Idle / Charge / Discharge / Hold, number "EMS power" W =
   # battery-side power, number "EMS target SoC" %). Every 10 s the firmware checks the whole
   # percent SoC: Charge falls back to Idle once SoC >= target, Discharge once SoC <= target,
   # whatever the power. Idle hands control back to the inverter's own self-use logic.
@@ -175,9 +175,11 @@ home_ems:
         target: {entity_id: select.deye_30k_ems_mode}
         data: {option: Discharge}
     hold:
-      # The firmware has no hold mode: discharge at 0 W keeps the battery idle
-      # (target 0 % so it never counts as "reached"). PV covers the house first, a
-      # surplus goes to the grid, a shortfall comes from the grid.
+      # Firmware "Hold": never discharge, but charge with any PV surplus (zero-export
+      # loop on the grid meter); a shortfall comes from the grid. For "PV to grid" in
+      # the plan (pv_to_grid) the battery rests instead: discharge at 0 W, target 0 %
+      # so it never counts as "reached", and the surplus goes to the grid.
+      # Firmware without the Hold option: use the Discharge branch for both.
       - action: number.set_value
         target: {entity_id: number.deye_30k_ems_power}
         data: {value: 0}
@@ -186,7 +188,7 @@ home_ems:
         data: {value: 0}
       - action: select.select_option
         target: {entity_id: select.deye_30k_ems_mode}
-        data: {option: Discharge}
+        data: {option: "{{ 'Discharge' if pv_to_grid else 'Hold' }}"}
     self_consumption:
       - action: select.select_option
         target: {entity_id: select.deye_30k_ems_mode}

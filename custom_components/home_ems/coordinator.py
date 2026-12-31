@@ -127,6 +127,7 @@ from .const import (
     SET_PV_CALIBRATION,
     SET_PV_PESSIMISM,
     SET_RESERVE_PCT,
+    SET_STORE_PV,
     STORAGE_KEY,
     STORAGE_VERSION,
 )
@@ -262,6 +263,7 @@ def _solve(problem: _Problem) -> tuple[PlanResult, np.ndarray, dict[str, datetim
         force_mode=inp.force_mode,
         force_power_kw=inp.force_power_kw,
         trade_hurdle=inp.trade_hurdle,
+        store_pv=inp.store_pv,
     )
     plan = optimise(final, problem.bat, problem.grid)
     plan.extra["comparison"] = compare_plan(plan, final, problem.bat, problem.grid)
@@ -352,6 +354,7 @@ class EmsCoordinator(DataUpdateCoordinator[EmsData]):
             SET_FORECAST_MARGIN: self.conf[CONF_PRICES][CONF_FORECAST_MARGIN],
             SET_FORECAST_TRUST: True,
             SET_PV_CALIBRATION: True,
+            SET_STORE_PV: False,
             SET_EV_MODE: ev.get(CONF_EV_MODE, EV_SMART),
             SET_EV_TARGET_SOC: ev.get(CONF_EV_TARGET_SOC, 80.0),
             SET_EV_ENERGY_KWH: 0.0,
@@ -1167,6 +1170,7 @@ class EmsCoordinator(DataUpdateCoordinator[EmsData]):
                 force_mode=force_mode,
                 force_power_kw=force_power,
                 trade_hurdle=trade_hurdle(float(self.settings[SET_AGGRESSIVENESS])),
+                store_pv=bool(self.settings[SET_STORE_PV]),
             ),
             bat=battery,
             grid=grid,
@@ -1424,7 +1428,8 @@ class EmsCoordinator(DataUpdateCoordinator[EmsData]):
             data.warnings.append(f"no control actions configured for mode '{mode}'")
             return
         stop = current["stop_soc"] if mode in (MODE_CHARGE, MODE_EXPORT) else None
-        key = (mode, round(power_kw * 2) / 2, current["curtail"], stop)
+        pv_to_grid = mode == MODE_HOLD and current["mode"] == MODE_EXPORT
+        key = (mode, round(power_kw * 2) / 2, current["curtail"], stop, pv_to_grid)
         reapply = timedelta(minutes=self.conf[CONF_CONTROL].get(CONF_REAPPLY_MINUTES, 15))
         if key == self._last_control and self._last_control_at and now - self._last_control_at < reapply:
             return
@@ -1434,6 +1439,9 @@ class EmsCoordinator(DataUpdateCoordinator[EmsData]):
             "power_w": int(round(power_kw * 1000)),
             "target_soc": current["stop_soc"],
             "plan_mode": current["mode"],
+            # Hold that should let a PV surplus go to the grid ("PV to grid" in
+            # the plan); any other hold may store an unexpected surplus.
+            "pv_to_grid": pv_to_grid,
             "soc": current["soc"],
             "reserve_soc": current["reserve_soc"],
             "hold_soc": current["hold_soc"],

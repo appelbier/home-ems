@@ -600,3 +600,16 @@ def test_export_bonus_on_the_market_price():
     after = t.export_value(raw, netted=False)
     assert after[0] == pytest.approx(0.25 + 0.025)  # raw export, no VAT
     assert Tariff().export_value(0.25, True) == pytest.approx(Tariff().import_price(0.25))
+
+
+def test_store_pv_never_sends_a_surplus_to_the_grid():
+    # PV surplus while export pays well, then cheap grid power: the planner
+    # would export the PV, unless all PV has to be stored.
+    pv = [1.0] * 8 + [0.0] * 8
+    exp = [0.30] * 8 + [0.05] * 8
+    imp = [0.35] * 8 + [0.10] * 8
+    free = optimise(plan_input(16, pv=pv, exp=exp, imp=imp), BAT, GRID)
+    assert free.battery_kwh[:8].sum() < 0.1
+    stored = optimise(plan_input(16, pv=pv, exp=exp, imp=imp, store_pv=True), BAT, GRID)
+    assert stored.battery_kwh[:8] == pytest.approx(np.full(8, 0.75 * BAT.charge_efficiency), abs=0.01)
+    assert MODE_EXPORT not in stored.mode[:8]

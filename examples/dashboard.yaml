@@ -230,6 +230,7 @@ views:
               - number.home_ems_pv_pessimism
               - number.home_ems_load_margin
               - switch.home_ems_automatic_pv_calibration
+              - switch.home_ems_store_all_pv
           - type: markdown
             content: |
               {% set c = state_attr('sensor.home_ems_pv_forecast', 'calibration') %}

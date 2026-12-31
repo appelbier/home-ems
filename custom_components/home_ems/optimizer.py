@@ -102,6 +102,9 @@ class PlanInput:
     # EUR per kWh the battery does differently from plain self consumption
     # (grid charging, export, holding back): the gain a trade must beat.
     trade_hurdle: float = 0.0
+    # Never feed PV to the grid while the battery has room: a PV surplus is
+    # always stored (no "PV to grid", no battery export during a surplus).
+    store_pv: bool = False
 
     def __post_init__(self) -> None:
         self.duration_h = np.asarray(self.duration_h, dtype=float)
@@ -251,14 +254,17 @@ def _slot_actions(inp: PlanInput, t: int, bat: BatteryConfig) -> _Actions:
         return _Actions(net, np.zeros(0), [], np.zeros(0), nat, MODE_SELF_CONSUMPTION)
 
     protected = float(inp.protected_load_kwh[t])
-    moves = [0.0]
-    kinds = [idle_kind]
+    # Storing all PV: with a surplus the only choices are soaking it up
+    # (the natural action) or charging even more from the grid.
+    store = inp.store_pv and nat > eps
+    moves = [] if store else [0.0]
+    kinds = [] if store else [idle_kind]
     if inp.allow_grid_charge[t]:
         for m in charge_levels:
             if m > upper + eps:
                 moves.append(m)
                 kinds.append(MODE_CHARGE)
-    if inp.allow_battery_export[t] and protected <= 0:
+    if inp.allow_battery_export[t] and protected <= 0 and not store:
         for m in export_levels:
             if m < lower - eps:
                 moves.append(m)

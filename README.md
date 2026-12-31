@@ -220,6 +220,13 @@ restarts until you change the same option in YAML; then the YAML value wins.
   losses + wear, about 0.08 EUR/kWh) wins after roughly a day below; raise it
   to hold more firmly.
 * **Max SoC**: soft ceiling.
+* **Store all PV** (`switch.home_ems_store_all_pv`, off by default): a PV
+  surplus always goes into the battery while it has room (up to max SoC). The
+  plan then never chooses "PV to grid" and does not export from the battery
+  while PV produces a surplus. Useful without net metering, when exported PV
+  earns much less than it saves later, or when the grid connection does not
+  allow export. Off, the planner decides per slot, and may export PV when the
+  price is high or the battery will fill up anyway.
 
 ### Trading aggressiveness
 
@@ -337,6 +344,7 @@ You configure HA actions for each mode. Each run gets these variables:
 |---|---|
 | `mode` | `charge`, `export`, `hold`, `self_consumption` (what to do now, see below) |
 | `plan_mode` | The planner's mode for the slot, before the mapping below |
+| `pv_to_grid` | `true` for a hold that should let a PV surplus go to the grid ("PV to grid" in the plan); `false` for any other hold, which may store a surplus the forecast did not expect |
 | `power_w` / `power_kw` | Battery charge (charge) or discharge (export) power for the current block, 0 otherwise |
 | `target_soc` | Whole-percent SoC (%) to stop at: rounded up for charge and down for export, at least 1 % away from the current SoC and never below the reserve |
 | `soc`, `reserve_soc`, `hold_soc` | Current SoC, reserve and hold level (%) |
@@ -349,8 +357,11 @@ Modes:
   the battery covers the house.
 * **charge** – grid-charge at `power_w` towards `target_soc`.
 * **export** – discharge at `power_w` (battery side): the house first, the rest to the grid.
-* **hold** – battery idle; the house runs from PV and the grid, a PV surplus
-  goes to the grid.
+* **hold** – the battery does not discharge; the house runs from PV and the
+  grid. The planner only holds in slots with a shortfall, so a PV surplus there
+  is a forecast miss: store it (Deye firmware `Hold`, GoodWe `general` with
+  depth of discharge 0) unless `pv_to_grid` is true, then keep the battery at
+  0 W and let the surplus go to the grid.
 
 What is sent can differ from the plan's mode, because a stopped battery is a
 hold whatever the planner calls it:
@@ -382,6 +393,7 @@ Actions run again when the mode or power changes, and every
 | `switch.home_ems_allow_grid_charging`, `…_allow_battery_export`, `…_ev_may_use_house_battery` | Policy switches |
 | `switch.home_ems_automatic_forecast_trust` | Damp forecast prices and set their margin from measured accuracy |
 | `switch.home_ems_automatic_pv_calibration` | Correct the PV forecast for a consistent bias measured against the PV meter |
+| `switch.home_ems_store_all_pv` | Always store a PV surplus in the battery (no PV export while it has room) |
 | `number.home_ems_*` | Max charge/discharge power, reserve/hold/max SoC, hold strength, trading aggressiveness, max grid-charge price, min export price, wear cost, PV pessimism, load margin, forecast margin, EV target / energy |
 | `select.home_ems_ev_charge_mode`, `time.home_ems_ev_ready_by` | EV settings |
 | `button.home_ems_recalculate`, `…_refresh_forecasts` | Manual triggers |

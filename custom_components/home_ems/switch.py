@@ -15,6 +15,7 @@ from .const import (
     SET_EV_ALLOW_BATTERY,
     SET_FORECAST_TRUST,
     SET_PV_CALIBRATION,
+    SET_STORE_PV,
 )
 from .coordinator import EmsCoordinator
 from .entity import EmsSettingEntity
@@ -26,6 +27,7 @@ SWITCHES = (
     (SET_EV_ALLOW_BATTERY, "EV may use house battery", "mdi:car-battery", True),
     (SET_FORECAST_TRUST, "Automatic forecast trust", "mdi:chart-bell-curve-cumulative", False),
     (SET_PV_CALIBRATION, "Automatic PV calibration", "mdi:solar-power-variant", False),
+    (SET_STORE_PV, "Store all PV", "mdi:solar-power-variant-outline", False),
 )
 
 
